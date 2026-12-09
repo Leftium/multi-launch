@@ -14,7 +14,6 @@
 	import debugFactory from 'debug'
 	const log = debugFactory('log')
 
-	import TOML from '@ltd/j-toml'
 	import lzString from 'lz-string'
 	import 'iconify-icon'
 
@@ -57,7 +56,8 @@
 	import { onMount, tick } from 'svelte'
 	import { page } from '$app/state'
 	import { goto } from '$app/navigation'
-	import samplePlanToml from '#lib/plans/sample.toml?raw'
+	import samplePlanToml from '#lib/plans/sample.txt?raw'
+	import { appendPlan, isExcludedPlan, parsePlan } from '#lib/plan-parser.js'
 	import { isWebUrl, validateSyncedToml } from '#lib/sync/plan-toml.js'
 	import type { PlanHandle } from '#lib/sync/repo.js'
 	import {
@@ -153,7 +153,7 @@
 	): SearchEngine => {
 		const getUrlTemplate = makeUrlTemplateSelector(plan)
 		const target = plan.target || `${groupName}.${name}`
-		const exclude = !!plan?.exclude
+		const exclude = isExcludedPlan(plan)
 
 		const engine = {
 			name,
@@ -202,7 +202,7 @@
 		errorMessages = []
 		try {
 			if (draftKey !== LOCAL_PLAN && !preview) validateSyncedToml(planToml)
-			const planJson = TOML.parse(planToml)
+			const planJson = parsePlan(planToml)
 			planTitle = typeof planJson.title === 'string' ? planJson.title : 'Untitled'
 			searchGroups = makeSearchGroups(planJson)
 		} catch (error) {
@@ -228,7 +228,7 @@
 		event.preventDefault()
 		try {
 			if (entry) validateSyncedToml(planToml)
-			else TOML.parse(planToml)
+			else parsePlan(planToml)
 			const shareLink = `${location.origin}/?p=${lzString.compressToEncodedURIComponent(planToml)}`
 			try {
 				await navigator.clipboard.writeText(shareLink)
@@ -250,9 +250,9 @@
 		event.preventDefault()
 		try {
 			await navigator.clipboard.writeText(planToml)
-			successMessages = ['Plan TOML copied to clipboard.']
+			successMessages = ['Launch plan copied to clipboard.']
 		} catch {
-			errorMessages = ['Select and copy the TOML from the editor.']
+			errorMessages = ['Select and copy the plan from the editor.']
 		}
 	}
 
@@ -755,10 +755,14 @@
 				]
 			})
 		} else if (operation === 'add' && planToml !== savedToml) {
-			planToml = `${savedToml}\n\n${planToml.replace(/^title\s*=.*/m, '# $&')}`
-			handleTextareaInput()
+			try {
+				planToml = appendPlan(savedToml, planToml)
+				handleTextareaInput()
+			} catch (error) {
+				errorMessages = [(error as Error).message]
+			}
 		} else if (operation === 'add') {
-			errorMessages = ['Paste the TOML to append into the editor, then choose Add (Preview).']
+			errorMessages = ['Paste the plan to append into the editor, then choose Add (Preview).']
 		}
 	}
 
@@ -925,7 +929,7 @@
 						>
 					</details>
 					<p>
-						Creating a copy shares the selected TOML with <strong>{serverInput}</strong
+						Creating a copy shares the selected plan with <strong>{serverInput}</strong
 						>. Synced plans are non-private. The experimental community relay may lose
 						stored plans.
 					</p>

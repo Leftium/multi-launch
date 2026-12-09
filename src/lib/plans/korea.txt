@@ -1,0 +1,58 @@
+Korea Launch Plans
+
+# Shopping
+
+## Danawa
+ifquery: https://search.danawa.com/dsearch.php?k1=QUERY
+default: https://www.danawa.com/main/wish/wishList.php?fSeq=29707842&type=1
+
+## Kakao
+default: https://shoppinghow.kakao.com/mypage/wishProduct
+ifquery: https://shoppinghow.kakao.com/search/QUERY
+
+## Naver
+default: https://shopping.naver.com/my/keep-products
+ifquery: https://search.shopping.naver.com/search/all?query=QUERY
+
+## Enuri
+default: https://www.enuri.com/my/my_enuri.jsp?name=zzim
+ifquery: https://www.enuri.com/search.jsp?keyword=QUERY
+
+# Used
+
+## 중고나라
+default: https://cafe.naver.com/joonggonara.cafe?iframe_url=/ArticleSearchList.nhn%3Fsearch.clubid=10050146%26search.searchtype=1%26search.query=QUERY
+
+## joongna.com
+default: https://web.joongna.com/search/QUERY
+
+## Karrot
+default: https://www.daangn.com/search/QUERY/
+
+# Translate
+
+## Google
+iflink:
+lang_ko: https://translate.google.com/?sl=ko&tl=en&text=QUERY&op=translate
+default: https://translate.google.com/?sl=en&tl=ko&text=QUERY&op=translate
+
+## Papago
+iflink: https://papago.naver.net/website?locale=en&source=auto&target=en&url=QUERY
+lang_ko: https://papago.naver.com/?sk=ko&tk=en&hn=0&st=QUERY
+default: https://papago.naver.com/?sk=en&tk=ko&hn=0&st=QUERY
+
+# Search
+
+## Naver
+default: https://search.naver.com/search.naver?query=QUERY
+
+## Daum
+default: https://search.daum.net/search?q=QUERY
+
+# Maps
+
+## Kakao
+default: https://map.kakao.com/?q=QUERY
+
+## Naver
+default: https://map.naver.com/p/search/QUERY

@@ -1,7 +1,7 @@
-import TOML from '@ltd/j-toml'
+import { parsePlan } from '#lib/plan-parser.js'
 
 export function validateSyncedToml(text: string) {
-	const { title, ...groups } = TOML.parse(text)
+	const { title, ...groups } = parsePlan(text)
 	if (title !== undefined && typeof title !== 'string') {
 		throw new Error('A plan title must be text.')
 	}

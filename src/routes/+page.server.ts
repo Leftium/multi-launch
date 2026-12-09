@@ -4,13 +4,13 @@ import debugFactory from 'debug'
 const log = debugFactory('/+page.server')
 
 import lzString from 'lz-string'
-import TOML from '@ltd/j-toml'
 
+import { appendPlan, parsePlan } from '#lib/plan-parser.js'
 import { makeUrlTemplateSelector, type SearchEngine } from '#lib/search-engines.js'
 
-import samplePlanToml from '#lib/plans/sample.toml?raw'
-import sveltePlanToml from '#lib/plans/svelte.toml?raw'
-import koreaPlanToml from '#lib/plans/korea.toml?raw'
+import samplePlanToml from '#lib/plans/sample.txt?raw'
+import sveltePlanToml from '#lib/plans/svelte.txt?raw'
+import koreaPlanToml from '#lib/plans/korea.txt?raw'
 
 import _ from 'lodash'
 
@@ -42,7 +42,7 @@ const computeUrl = (engine: SearchEngine, query: string) => {
 	const planJson = engine.plan
 	const queryTrimmedEncoded = encodeURIComponent(query.trim())
 	const urlTemplateSelector = makeUrlTemplateSelector(planJson)
-	const urlTemplate = urlTemplateSelector(query) || planJson.default
+	const urlTemplate = urlTemplateSelector(query) || planJson.default || ''
 	let url = urlTemplate.replace('QUERY', queryTrimmedEncoded)
 
 	if (!url) {
@@ -117,7 +117,7 @@ export const actions = {
 		log({ operation })
 
 		try {
-			TOML.parse(planToml)
+			parsePlan(planToml)
 		} catch (error) {
 			errorMessage = (error as Error).message
 			return fail(200, { errorMessage, planToml })
@@ -142,7 +142,7 @@ export const actions = {
 				}
 			}
 			if (operation === 'copy') {
-				return { successMessage: 'Select and copy the TOML from the editor.', planToml }
+				return { successMessage: 'Select and copy the plan from the editor.', planToml }
 			}
 			if (operation === 'share') {
 				const shareLink = `${url.origin}?p=${planTomlLz}`
@@ -155,12 +155,7 @@ export const actions = {
 				const cookiePlanToml =
 					lzString.decompressFromEncodedURIComponent(cookiePlanTomlLz) || ''
 
-				const noTitlePlanToml = planToml.replace(/title\s*=\s*/, '# $&')
-
-				const combinedPlanToml =
-					cookiePlanToml && noTitlePlanToml
-						? `${cookiePlanToml}\n\n${noTitlePlanToml}`
-						: planToml
+				const combinedPlanToml = appendPlan(cookiePlanToml, planToml)
 
 				successMessage = `Added to browser cookie plan. (Not saved, yet.)`
 				return fail(200, { successMessage, planToml: combinedPlanToml })
