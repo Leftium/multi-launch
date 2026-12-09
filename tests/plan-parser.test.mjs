@@ -291,6 +291,33 @@ default = "https://example.com"
 	assert.equal(isLegacyToml(decoded7), true)
 	assert.equal(validateSyncedToml(decoded6), 'Sample Launch Plan TOML')
 	assert.equal(validateSyncedToml(decoded7), 'Nested Launch Plans')
+
+	// Single-level table with dotted keys is detected as legacy TOML
+	assert.equal(isLegacyToml('[Search]\nGoogle.default = "https://google.com"'), true)
+
+	// Multiline non-TOML text does not bleed across newlines in legacy TOML detection
+	assert.equal(isLegacyToml('MyPlan\n= 1'), false)
+	assert.equal(isLegacyToml('[\nA\n.\nB\n]'), false)
+
+	// Indented // comments are recognized as quote-free
+	assert.equal(isLegacyToml('  // comment\nx = 1\n# G\n## E'), false)
+})
+
+test('handles UTF-8 BOM, indented first lines, and tab-separated headings consistently', () => {
+	assert.deepEqual(parseQuoteFreePlan('\uFEFF# Search\n## Google\ndefault: https://google.com'), {
+		Search: { Google: { default: 'https://google.com' } },
+	})
+
+	assert.throws(
+		() => parseQuoteFreePlan('  # Search\n## Google\ndefault: https://google.com'),
+		/Unexpected indented line \(line 1\)/
+	)
+	assert.throws(() => parseQuoteFreePlan('\tMy Plan'), /Unexpected indented line \(line 1\)/)
+
+	assert.deepEqual(parseQuoteFreePlan('#\tSearch\n##\tGoogle\ndefault: https://google.com'), {
+		Search: { Google: { default: 'https://google.com' } },
+	})
+	assert.deepEqual(parsePlan(formatPlan({ title: '#\tSearch' })), { title: '#\tSearch' })
 })
 
 test('formatPlan round-trips escaped titles, groups, engines, and empty values', () => {
@@ -301,6 +328,8 @@ test('formatPlan round-trips escaped titles, groups, engines, and empty values',
 		'\\Leading Backslash',
 		'title: Prefixed Title',
 		'#1 No Space',
+		'[A.B]',
+		'a = 1',
 	]) {
 		const original = {
 			title,
@@ -314,6 +343,31 @@ test('formatPlan round-trips escaped titles, groups, engines, and empty values',
 		const formatted = formatPlan(original)
 		assert.deepEqual(parsePlan(formatted), original)
 	}
+
+	// Title-only TOML-like titles round-trip without misdetection as legacy TOML
+	for (const title of ['[A.B]', 'a = 1', 'title = "x"']) {
+		const formatted = formatPlan({ title })
+		assert.equal(isLegacyToml(formatted), false)
+		assert.deepEqual(parsePlan(formatted), { title })
+	}
+
+	// Multiline TOML title and rule values format into valid quote-free plans
+	const multilineFormatted = formatPlan({
+		title: 'Line 1\nLine 2',
+		GroupA: {
+			Engine1: {
+				default: 'https://example.com/\nsearch?q=QUERY',
+			},
+		},
+	})
+	assert.deepEqual(parsePlan(multilineFormatted), {
+		title: 'Line 1 Line 2',
+		GroupA: {
+			Engine1: {
+				default: 'https://example.com/search?q=QUERY',
+			},
+		},
+	})
 })
 
 test('appendPlan handles quote-free, legacy TOML, and mixed combinations', () => {
@@ -339,6 +393,15 @@ test('appendPlan handles quote-free, legacy TOML, and mixed combinations', () =>
 	assert.equal(parsePlan(bothToml).title, 'Legacy Base')
 	assert.ok(parsePlan(bothToml).G2)
 
+	// Leading blank lines and CRLF in legacy TOML addition still comment out title =
+	const tomlAddLeadingBlank =
+		'\r\ntitle = "Legacy Add"\r\n\r\n[G2.E2]\r\ndefault = "https://b.example"\r\n'
+	const bothTomlBlank = appendPlan(tomlBase, tomlAddLeadingBlank)
+	const parsedBothBlank = parsePlan(bothTomlBlank)
+	assert.equal(parsedBothBlank.title, 'Legacy Base')
+	assert.equal('title' in parsedBothBlank.G1.E1, false)
+	assert.ok(parsedBothBlank.G2)
+
 	const mixedTomlBase = appendPlan(tomlBase, qfTitled)
 	assert.equal(isLegacyToml(mixedTomlBase), false)
 	assert.equal(parsePlan(mixedTomlBase).title, 'Legacy Base')
@@ -350,6 +413,14 @@ test('appendPlan handles quote-free, legacy TOML, and mixed combinations', () =>
 	assert.equal(parsePlan(mixedQfBase).title, 'Base Plan')
 	assert.ok(parsePlan(mixedQfBase).Search)
 	assert.ok(parsePlan(mixedQfBase).G2)
+
+	// Empty-after-format legacy TOML base preserves the addition title
+	const emptyTomlBase = appendPlan('title = ""', qfTitled)
+	assert.equal(parsePlan(emptyTomlBase).title, 'Extra Plan')
+
+	// Does not comment out ## headings as if they were a title
+	const withOrphanHeading = appendPlan(qfBase, '## Orphan\nifquery: https://example.com')
+	assert.doesNotMatch(withOrphanHeading, /^\/\/ ## Orphan$/m)
 })
 
 test('validateSyncedToml accepts quote-free and legacy plans and rejects invalid URLs', () => {

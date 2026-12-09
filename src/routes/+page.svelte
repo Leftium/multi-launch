@@ -756,6 +756,7 @@
 			})
 		} else if (operation === 'add' && planToml !== savedToml) {
 			try {
+				parsePlan(planToml)
 				planToml = appendPlan(savedToml, planToml)
 				handleTextareaInput()
 			} catch (error) {

@@ -1,16 +1,21 @@
 import TOML from '@ltd/j-toml'
 
-export type ParsedEngineRules = Record<string, string>
-export type ParsedGroup = Record<string, ParsedEngineRules>
-export type ParsedPlan = Record<string, unknown> & { title?: string }
-
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
-const NEW_FORMAT_LINE = /^(?:\/\/|(?:default|ifquery|iflink|lang_ko|exclude|target):)/m
+const NEW_FORMAT_LINE = /^(?:[ \t]*\/\/|(?:default|ifquery|iflink|lang_ko|exclude|target):)/m
 const TOML_TABLE_LINE =
-	/^\s*\[\s*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')\s*\.\s*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')(?:\s*\.\s*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'))*\s*\]\s*(?:#.*)?$/m
+	/^[ \t]*\[[ \t]*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')[ \t]*\.[ \t]*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')(?:[ \t]*\.[ \t]*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'))*[ \t]*\][ \t]*(?:#.*)?$/m
 const TOML_ASSIGN_LINE =
-	/^\s*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')\s*=\s*(?:["'{[]|true\b|false\b|-?\d)/m
+	/^[ \t]*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')(?:[ \t]*\.[ \t]*(?:[A-Za-z0-9_-]+|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'))*[ \t]*=[ \t]*(?:["'{[]|true\b|false\b|-?\d)/m
+
+const GROUP_HEADING = /^#[ \t]/
+const ENGINE_HEADING = /^##[ \t]/
+const DEEP_HEADING = /^#{3,}[ \t]/
+const ANY_HEADING = /^#+[ \t]/
+
+function normalizeText(text: string): string {
+	return text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+}
 
 function isPlainTable(value: unknown): value is Record<string, unknown> {
 	return Object.prototype.toString.call(value) === '[object Object]'
@@ -23,19 +28,19 @@ function assertSafeKey(key: string, label: string, lineNumber: number): void {
 }
 
 function escapeTitle(title: string): string {
-	const trimmed = title.trim()
-	if (/^(?:#{1,}\s|\/\/|\\|title:)/.test(trimmed)) {
-		return `\\${trimmed}`
+	const singleLine = title.replace(/[\r\n]+/g, ' ').trim()
+	if (/^(?:#{1,}[ \t]|\/\/|\\|title:)/.test(singleLine) || isLegacyToml(singleLine)) {
+		return `\\${singleLine}`
 	}
-	return trimmed
+	return singleLine
 }
 
 function commentOutQuoteFreeTitle(text: string): string {
-	const lines = text.replace(/\r\n?/g, '\n').split('\n')
+	const lines = normalizeText(text).split('\n')
 	for (let i = 0; i < lines.length; i++) {
 		const trimmed = lines[i].trim()
 		if (trimmed === '' || trimmed.startsWith('//')) continue
-		if (!lines[i].startsWith('# ')) {
+		if (!ANY_HEADING.test(lines[i])) {
 			lines[i] = `// ${lines[i]}`
 		}
 		break
@@ -44,7 +49,7 @@ function commentOutQuoteFreeTitle(text: string): string {
 }
 
 export function isLegacyToml(text: string): boolean {
-	const normalized = text.replace(/\r\n?/g, '\n')
+	const normalized = normalizeText(text)
 	if (NEW_FORMAT_LINE.test(normalized)) {
 		return false
 	}
@@ -52,7 +57,7 @@ export function isLegacyToml(text: string): boolean {
 }
 
 export function parseQuoteFreePlan(text: string): Record<string, unknown> {
-	const lines = text.replace(/\r\n?/g, '\n').split('\n')
+	const lines = normalizeText(text).split('\n')
 	const result: Record<string, unknown> = {}
 
 	let started = false
@@ -74,19 +79,17 @@ export function parseQuoteFreePlan(text: string): Record<string, unknown> {
 			continue
 		}
 
+		if (rawLine[0] === ' ' || rawLine[0] === '\t') {
+			if (!currentEngine || !lastRuleKey) {
+				throw new Error(`Unexpected indented line (line ${lineNumber}).`)
+			}
+			currentEngine[lastRuleKey] += trimmed
+			continue
+		}
+
 		if (!started) {
 			started = true
-			if (rawLine.startsWith('# ')) {
-				// Untitled plan: fall through to parse this line as the first # Group.
-			} else if (rawLine.startsWith('## ')) {
-				throw new Error(
-					`Engine heading must appear under a "# Group" heading (line ${lineNumber}).`
-				)
-			} else if (/^#{3,}\s/.test(rawLine)) {
-				throw new Error(
-					`Unsupported heading level on line ${lineNumber}. Use # for groups and ## for engines.`
-				)
-			} else {
+			if (!ANY_HEADING.test(rawLine)) {
 				let title: string
 				if (trimmed.startsWith('\\')) {
 					title = trimmed.slice(1)
@@ -102,15 +105,7 @@ export function parseQuoteFreePlan(text: string): Record<string, unknown> {
 			}
 		}
 
-		if (rawLine[0] === ' ' || rawLine[0] === '\t') {
-			if (!currentEngine || !lastRuleKey) {
-				throw new Error(`Unexpected indented line (line ${lineNumber}).`)
-			}
-			currentEngine[lastRuleKey] += trimmed
-			continue
-		}
-
-		if (rawLine.startsWith('# ')) {
+		if (GROUP_HEADING.test(rawLine)) {
 			const groupName = rawLine.slice(2).trim()
 			if (!groupName) {
 				throw new Error(`Group heading "# " cannot be empty (line ${lineNumber}).`)
@@ -130,7 +125,7 @@ export function parseQuoteFreePlan(text: string): Record<string, unknown> {
 			continue
 		}
 
-		if (rawLine.startsWith('## ')) {
+		if (ENGINE_HEADING.test(rawLine)) {
 			if (!currentGroup) {
 				throw new Error(
 					`Engine heading must appear under a "# Group" heading (line ${lineNumber}).`
@@ -151,7 +146,7 @@ export function parseQuoteFreePlan(text: string): Record<string, unknown> {
 			continue
 		}
 
-		if (/^#{3,}\s/.test(rawLine)) {
+		if (DEEP_HEADING.test(rawLine)) {
 			throw new Error(
 				`Unsupported heading level on line ${lineNumber}. Use # for groups and ## for engines.`
 			)
@@ -220,8 +215,14 @@ export function formatPlan(plan: Record<string, unknown>): string {
 			const engineLines: string[] = [`## ${engineName}`]
 			for (const [key, value] of Object.entries(rules)) {
 				if (value === undefined) continue
-				const strValue = String(value)
-				engineLines.push(strValue === '' ? `${key}:` : `${key}: ${strValue}`)
+				const valueLines = normalizeText(String(value)).split('\n')
+				engineLines.push(valueLines[0] === '' ? `${key}:` : `${key}: ${valueLines[0]}`)
+				for (const continuation of valueLines.slice(1)) {
+					const trimmedCont = continuation.trim()
+					if (trimmedCont !== '') {
+						engineLines.push(`  ${trimmedCont}`)
+					}
+				}
 			}
 			groupLines.push('', ...engineLines)
 		}
@@ -239,15 +240,19 @@ export function appendPlan(baseText: string, additionText: string): string {
 	const addIsToml = isLegacyToml(additionText)
 
 	if (baseIsToml && addIsToml) {
-		const noTitle = additionText.replace(/^(\s*title\s*=)/m, '# $1')
-		return `${baseText.trimEnd()}\n\n${noTitle.replace(/^\n+|\n+$/g, '')}`
+		const normalizedBase = normalizeText(baseText)
+		const normalizedAddition = normalizeText(additionText)
+		const noTitle = normalizedAddition.replace(/^([ \t]*title[ \t]*=)/m, '# $1')
+		return `${normalizedBase.trimEnd()}\n\n${noTitle.replace(/^\n+|\n+$/g, '')}`
 	}
 
-	const normalizedBase = baseIsToml ? formatPlan(parsePlan(baseText)) : baseText
-	const normalizedAddition = addIsToml ? formatPlan(parsePlan(additionText)) : additionText
-	const noTitle = commentOutQuoteFreeTitle(normalizedAddition).replace(/^\n+|\n+$/g, '')
+	const normalizedBase = baseIsToml ? formatPlan(parsePlan(baseText)) : normalizeText(baseText)
+	const normalizedAddition = addIsToml
+		? formatPlan(parsePlan(additionText))
+		: normalizeText(additionText)
 
-	if (!normalizedBase.trim()) return noTitle
+	if (!normalizedBase.trim()) return normalizedAddition
+	const noTitle = commentOutQuoteFreeTitle(normalizedAddition).replace(/^\n+|\n+$/g, '')
 	if (!noTitle.trim()) return normalizedBase
 	return `${normalizedBase.trimEnd()}\n\n${noTitle}`
 }

@@ -6,7 +6,7 @@ export type SearchEnginePlan = {
 	ifquery?: string
 	iflink?: string
 	lang_ko?: string
-	default: string
+	default?: string
 }
 
 export type SearchGroupPlans = Record<string, SearchEnginePlan>
