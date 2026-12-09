@@ -2,11 +2,11 @@ import _ from 'lodash'
 
 export type SearchEnginePlan = {
 	target?: string
-	exclude?: boolean
+	exclude?: boolean | string
 	ifquery?: string
 	iflink?: string
 	lang_ko?: string
-	default: string
+	default?: string
 }
 
 export type SearchGroupPlans = Record<string, SearchEnginePlan>
@@ -38,7 +38,7 @@ export const makeUrlTemplateSelector = (plan: SearchEnginePlan) => {
 	return (text: string, isClickAll = false) => {
 		text = text.trim()
 
-		let urlTemplate = plan.default
+		let urlTemplate = plan.default ?? ''
 
 		if (text) {
 			urlTemplate = plan.ifquery ?? urlTemplate
@@ -53,7 +53,7 @@ export const makeUrlTemplateSelector = (plan: SearchEnginePlan) => {
 		}
 
 		if (urlTemplate === '' && !isClickAll) {
-			urlTemplate = plan.default
+			urlTemplate = plan.default ?? ''
 		}
 
 		return urlTemplate

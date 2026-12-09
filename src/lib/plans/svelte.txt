@@ -1,0 +1,38 @@
+Svelte(Kit) Launch Plans
+
+# inurl:
+
+## svelte.dev
+ifquery: https://www.google.com/search?q=inurl:https://svelte.dev+QUERY
+default: https://svelte.dev
+
+## /docs/kit
+ifquery: https://www.google.com/search?q=inurl:https://svelte.dev/docs/kit/+QUERY
+default: https://svelte.dev/docs/kit
+
+## /docs/svelte
+ifquery: https://www.google.com/search?q=inurl:https://svelte.dev/docs/svelte/+QUERY
+default: https://svelte.dev/docs/svelte
+
+# Doc
+
+## SvelteKit
+ifquery:
+default: https://svelte.dev/docs/kit
+
+## Svelte
+ifquery: https://svelte.dev/search?q=QUERY
+default: https://svelte.dev/docs/svelte/
+
+# Social
+
+## Reddit
+ifquery: https://www.reddit.com/r/sveltejs/search/?q=QUERY
+default: https://www.reddit.com/r/sveltejs/new/
+
+## StackOverflow
+default: https://stackoverflow.com/questions/tagged/sveltekit+or+svelte+QUERY
+
+## Discord
+ifquery:
+default: https://discord.com/channels/457912077277855764/
